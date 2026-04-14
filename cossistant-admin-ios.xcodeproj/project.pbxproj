@@ -6,6 +6,11 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		B4D74A922F8E46860002E36A /* CossistantAdmin in Frameworks */ = {isa = PBXBuildFile; productRef = B4D74A912F8E46860002E36A /* CossistantAdmin */; };
+		B4D74A952F8E47150002E36A /* SFSafeSymbols in Frameworks */ = {isa = PBXBuildFile; productRef = B4D74A942F8E47150002E36A /* SFSafeSymbols */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		B4D74A802F8E46630002E36A /* cossistant-admin-ios.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "cossistant-admin-ios.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -23,6 +28,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B4D74A952F8E47150002E36A /* SFSafeSymbols in Frameworks */,
+				B4D74A922F8E46860002E36A /* CossistantAdmin in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -65,6 +72,8 @@
 			);
 			name = "cossistant-admin-ios";
 			packageProductDependencies = (
+				B4D74A912F8E46860002E36A /* CossistantAdmin */,
+				B4D74A942F8E47150002E36A /* SFSafeSymbols */,
 			);
 			productName = "cossistant-admin-ios";
 			productReference = B4D74A802F8E46630002E36A /* cossistant-admin-ios.app */;
@@ -94,6 +103,10 @@
 			);
 			mainGroup = B4D74A772F8E46630002E36A;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				B4D74A902F8E46860002E36A /* XCRemoteSwiftPackageReference "cossistant-admin-swift" */,
+				B4D74A932F8E47150002E36A /* XCRemoteSwiftPackageReference "SFSafeSymbols" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = B4D74A812F8E46630002E36A /* Products */;
 			projectDirPath = "";
@@ -259,8 +272,9 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -291,8 +305,9 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -332,6 +347,38 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		B4D74A902F8E46860002E36A /* XCRemoteSwiftPackageReference "cossistant-admin-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/seemayr/cossistant-admin-swift";
+			requirement = {
+				branch = main;
+				kind = branch;
+			};
+		};
+		B4D74A932F8E47150002E36A /* XCRemoteSwiftPackageReference "SFSafeSymbols" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/SFSafeSymbols/SFSafeSymbols";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 7.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		B4D74A912F8E46860002E36A /* CossistantAdmin */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B4D74A902F8E46860002E36A /* XCRemoteSwiftPackageReference "cossistant-admin-swift" */;
+			productName = CossistantAdmin;
+		};
+		B4D74A942F8E47150002E36A /* SFSafeSymbols */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B4D74A932F8E47150002E36A /* XCRemoteSwiftPackageReference "SFSafeSymbols" */;
+			productName = SFSafeSymbols;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = B4D74A782F8E46630002E36A /* Project object */;
 }

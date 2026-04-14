@@ -1,0 +1,24 @@
+{
+  "originHash" : "dc760269bfc0ccdeb13e8b5aaa89452e6eef1190cab25a1053200128f6a254bf",
+  "pins" : [
+    {
+      "identity" : "cossistant-admin-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/seemayr/cossistant-admin-swift",
+      "state" : {
+        "branch" : "main",
+        "revision" : "b2f0bb7510ccec0630caf2a5e7b5a36e66af1932"
+      }
+    },
+    {
+      "identity" : "sfsafesymbols",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/SFSafeSymbols/SFSafeSymbols",
+      "state" : {
+        "revision" : "e01b3d4f861412f8dcee8d93c417d2c2b0cdfd77",
+        "version" : "7.0.0"
+      }
+    }
+  ],
+  "version" : 3
+}
