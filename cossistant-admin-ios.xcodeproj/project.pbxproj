@@ -348,15 +348,14 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCRemoteSwiftPackageReference section */
-		B4D74A902F8E46860002E36A /* XCRemoteSwiftPackageReference "cossistant-admin-swift" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/seemayr/cossistant-admin-swift";
-			requirement = {
-				branch = main;
-				kind = branch;
-			};
+/* Begin XCLocalSwiftPackageReference section */
+		B4D74A902F8E46860002E36A /* XCLocalSwiftPackageReference "../cossistant-admin-swift" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../cossistant-admin-swift";
 		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
 		B4D74A932F8E47150002E36A /* XCRemoteSwiftPackageReference "SFSafeSymbols" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/SFSafeSymbols/SFSafeSymbols";

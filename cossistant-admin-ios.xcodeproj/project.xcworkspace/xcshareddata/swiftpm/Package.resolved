@@ -1,15 +1,6 @@
 {
-  "originHash" : "dc760269bfc0ccdeb13e8b5aaa89452e6eef1190cab25a1053200128f6a254bf",
+  "originHash" : "997727da89c26d1eed19bb3df6bdc058b91cf0a549fa2ce5bca2dd22ef8b7374",
   "pins" : [
-    {
-      "identity" : "cossistant-admin-swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/seemayr/cossistant-admin-swift",
-      "state" : {
-        "branch" : "main",
-        "revision" : "b2f0bb7510ccec0630caf2a5e7b5a36e66af1932"
-      }
-    },
     {
       "identity" : "sfsafesymbols",
       "kind" : "remoteSourceControl",

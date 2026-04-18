@@ -3,6 +3,7 @@ import CossistantAdmin
 
 struct DashboardAppSettings: Codable, Sendable {
   var autoMarkSeenOnOpen = false
+  var showTranslationsByDefault = true
 }
 
 enum ConfigurationStoreError: LocalizedError {

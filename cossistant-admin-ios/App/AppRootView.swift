@@ -30,12 +30,6 @@ struct AppRootView: View {
     .task(id: model.selectedSidebarItem) {
       await model.handleSidebarSelectionChange()
     }
-    .task(id: model.selectedConversationID) {
-      await model.loadSelectedConversation()
-    }
-    .task(id: model.selectedContactID) {
-      await model.loadSelectedContact()
-    }
     .sheet(isPresented: Binding(
       get: { model.isShowingSettings },
       set: { model.isShowingSettings = $0 }
@@ -48,34 +42,69 @@ struct AppRootView: View {
   private var compactRootView: some View {
     NavigationStack {
       List {
-        Section("Inbox") {
-          ForEach(InboxScope.allCases) { scope in
-            NavigationLink {
-              CompactInboxView(scope: scope)
-                .environment(model)
-            } label: {
-              SidebarListRow(
-                title: scope.title,
-                systemSymbol: scope.symbol,
-                count: model.conversationCount(for: scope)
-              )
-            }
+        Section("Browse") {
+          NavigationLink {
+            CompactInboxHubView()
+              .environment(model)
+          } label: {
+            CompactHomeDestinationRow(
+              title: "Inbox",
+              subtitle: "All conversations",
+              systemSymbol: .bubbleLeftAndBubbleRight,
+              count: model.conversationCount(for: .all)
+            )
           }
-        }
 
-        Section("Workspace") {
           NavigationLink {
             CompactContactsView()
               .environment(model)
           } label: {
-            SidebarListRow(
+            CompactHomeDestinationRow(
               title: "Contacts",
+              subtitle: "People and metadata",
               systemSymbol: .person2,
               count: model.totalContactCount > 0 ? model.totalContactCount : nil
             )
           }
+
+          NavigationLink {
+            CompactKnowledgeView()
+              .environment(model)
+          } label: {
+            CompactHomeDestinationRow(
+              title: "Knowledge",
+              subtitle: "FAQs, articles, and sources",
+              systemSymbol: .booksVertical,
+              count: model.knowledgeTotalCount > 0 ? model.knowledgeTotalCount : nil
+            )
+          }
+
+          NavigationLink {
+            CompactFAQView()
+              .environment(model)
+          } label: {
+            CompactHomeDestinationRow(
+              title: "FAQ",
+              subtitle: "Create backend knowledge entries",
+              systemSymbol: .questionmarkBubble,
+              count: nil
+            )
+          }
+
+          NavigationLink {
+            CompactAIAgentsView()
+              .environment(model)
+          } label: {
+            CompactHomeDestinationRow(
+              title: "AI Agents",
+              subtitle: "Training and knowledge ownership",
+              systemSymbol: .sparkles,
+              count: model.availableAIAgents.isEmpty ? nil : model.availableAIAgents.count
+            )
+          }
         }
       }
+      .listStyle(.insetGrouped)
       .navigationTitle(model.activeProfile?.name ?? "cossistant")
       .safeAreaInset(edge: .bottom) {
         SidebarConnectionFooter()
@@ -89,15 +118,6 @@ struct AppRootView: View {
           }
         }
 
-        ToolbarItem(placement: .topBarTrailing) {
-          Button {
-            Task {
-              await model.refreshCurrentRoute()
-            }
-          } label: {
-            Label("Refresh", systemSymbol: .arrowClockwise)
-          }
-        }
       }
     }
   }
@@ -132,6 +152,27 @@ struct AppRootView: View {
             count: model.totalContactCount > 0 ? model.totalContactCount : nil
           )
           .tag(Optional(AppSidebarDestination.contacts))
+
+          SidebarListRow(
+            title: "Knowledge",
+            systemSymbol: .booksVertical,
+            count: model.knowledgeTotalCount > 0 ? model.knowledgeTotalCount : nil
+          )
+          .tag(Optional(AppSidebarDestination.knowledge))
+
+          SidebarListRow(
+            title: "FAQ",
+            systemSymbol: .questionmarkBubble,
+            count: nil
+          )
+          .tag(Optional(AppSidebarDestination.faq))
+
+          SidebarListRow(
+            title: "AI Agents",
+            systemSymbol: .sparkles,
+            count: model.availableAIAgents.isEmpty ? nil : model.availableAIAgents.count
+          )
+          .tag(Optional(AppSidebarDestination.aiAgents))
         }
       }
       .listStyle(.sidebar)
@@ -169,6 +210,12 @@ struct AppRootView: View {
       InboxListView()
     case .contacts:
       ContactsListView()
+    case .knowledge:
+      KnowledgeListView()
+    case .faq:
+      FAQKnowledgeView()
+    case .aiAgents:
+      AIAgentListView()
     case nil:
       ContentUnavailableView(
         "Select an inbox",
@@ -182,9 +229,15 @@ struct AppRootView: View {
   private var detailColumn: some View {
     switch model.selectedSidebarItem {
     case .inbox:
-      ConversationDetailView()
+      ConversationDetailView(conversationID: model.selectedConversationID)
     case .contacts:
-      ContactDetailView()
+      ContactDetailView(contactID: model.selectedContactID)
+    case .knowledge:
+      KnowledgeDetailView(knowledgeID: model.selectedKnowledgeID)
+    case .faq:
+      FAQKnowledgeView()
+    case .aiAgents:
+      AIAgentDetailView(aiAgentID: model.selectedAIAgentID)
     case nil:
       ContentUnavailableView(
         "Select an inbox",
@@ -272,6 +325,44 @@ private struct SidebarListRow: View {
   }
 }
 
+private struct CompactHomeDestinationRow: View {
+  let title: String
+  let subtitle: String
+  let systemSymbol: SFSymbol
+  let count: Int?
+
+  var body: some View {
+    HStack(spacing: 14) {
+      Image(systemSymbol: systemSymbol)
+        .font(.title3)
+        .foregroundStyle(Color.accentColor)
+        .frame(width: 36, height: 36)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+      VStack(alignment: .leading, spacing: 3) {
+        Text(title)
+          .font(.body.weight(.semibold))
+
+        Text(subtitle)
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+      }
+
+      Spacer(minLength: 12)
+
+      if let count {
+        Text(count.formatted())
+          .font(.footnote.weight(.semibold))
+          .foregroundStyle(.secondary)
+          .padding(.horizontal, 10)
+          .padding(.vertical, 6)
+          .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+      }
+    }
+    .padding(.vertical, 4)
+  }
+}
+
 private struct CompactInboxView: View {
   @Environment(AdminAppModel.self) private var model
 
@@ -284,6 +375,32 @@ private struct CompactInboxView: View {
         model.selectSidebarDestination(.inbox(scope))
         await model.handleSidebarSelectionChange()
       }
+  }
+}
+
+private struct CompactInboxHubView: View {
+  @Environment(AdminAppModel.self) private var model
+  @State private var selectedScope: InboxScope = .unseen
+
+  var body: some View {
+    InboxListView(
+      navigationStyle: .stack,
+      scopeOverride: selectedScope,
+      titleOverride: "Inbox",
+      showsScopePicker: true,
+      onSelectScope: { selectedScope = $0 }
+    )
+    .environment(model)
+    .task {
+      let initialScope = model.selectedInboxScope ?? .unseen
+      selectedScope = initialScope
+      model.selectSidebarDestination(.inbox(initialScope))
+      await model.handleSidebarSelectionChange()
+    }
+    .task(id: selectedScope) {
+      model.selectSidebarDestination(.inbox(selectedScope))
+      await model.handleSidebarSelectionChange()
+    }
   }
 }
 
@@ -300,46 +417,80 @@ private struct CompactContactsView: View {
   }
 }
 
+private struct CompactKnowledgeView: View {
+  @Environment(AdminAppModel.self) private var model
+
+  var body: some View {
+    KnowledgeListView(navigationStyle: .stack)
+      .environment(model)
+      .task {
+        model.selectSidebarDestination(.knowledge)
+        await model.handleSidebarSelectionChange()
+      }
+  }
+}
+
+private struct CompactFAQView: View {
+  @Environment(AdminAppModel.self) private var model
+
+  var body: some View {
+    FAQKnowledgeView()
+      .environment(model)
+      .task {
+        model.selectSidebarDestination(.faq)
+        await model.handleSidebarSelectionChange()
+      }
+  }
+}
+
+private struct CompactAIAgentsView: View {
+  @Environment(AdminAppModel.self) private var model
+
+  var body: some View {
+    AIAgentListView(navigationStyle: .stack)
+      .environment(model)
+      .task {
+        model.selectSidebarDestination(.aiAgents)
+        await model.handleSidebarSelectionChange()
+      }
+  }
+}
+
 private struct SidebarConnectionFooter: View {
   @Environment(AdminAppModel.self) private var model
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      if model.isLoadingInbox {
-        HStack(spacing: 8) {
-          ProgressView()
-            .controlSize(.small)
+    HStack(spacing: 12) {
+      Image(systemName: model.connectionStateSymbol)
+        .font(.body.weight(.medium))
+        .foregroundStyle(model.connectionStateTint)
 
-          Text("Updating conversations…")
+      VStack(alignment: .leading, spacing: 2) {
+        Text(model.connectionStateSummary)
+          .font(.footnote.weight(.semibold))
+
+        if model.isLoadingInbox {
+          Text("Refreshing conversations")
             .font(.caption)
             .foregroundStyle(.secondary)
-
-          Spacer(minLength: 0)
-        }
-      }
-
-      HStack(spacing: 12) {
-        Image(systemName: model.connectionStateSymbol)
-          .font(.body.weight(.medium))
-          .foregroundStyle(model.connectionStateTint)
-
-        VStack(alignment: .leading, spacing: 2) {
-          Text(model.connectionStateSummary)
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(.primary)
-
+        } else {
           Text(model.activeProfile?.name ?? "No active profile")
             .font(.caption)
             .foregroundStyle(.secondary)
             .lineLimit(1)
         }
+      }
 
-        Spacer(minLength: 0)
+      Spacer(minLength: 0)
+
+      if model.isLoadingInbox {
+        ProgressView()
+          .controlSize(.small)
       }
     }
     .padding(.horizontal, 16)
-    .padding(.vertical, 14)
-    .background(.bar)
+    .padding(.vertical, 12)
+    .background(.ultraThinMaterial)
   }
 }
 
@@ -360,6 +511,8 @@ extension InboxScope {
       .checkmarkCircle
     case .spam:
       .exclamationmarkShield
+    case .archived:
+      .archivebox
     }
   }
 }

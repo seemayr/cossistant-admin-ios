@@ -51,6 +51,27 @@ final class ConversationExportCoordinator {
     )
   }
 
+  func generateReplyFromFAQ(
+    using faq: DashboardKnowledge
+  ) async throws -> String {
+    guard canUseOpenAI else {
+      throw ConversationAssistantError.server(
+        message: "Add an OpenAI API key in settings to generate FAQ-based replies."
+      )
+    }
+
+    let transcript = try await buildSelectedConversationMessagesExport()
+    let client = OpenAIReplyDraftClient(apiKey: openAIAPIKey)
+    return try await client.generateFAQReply(
+      transcript: transcript,
+      faq: faq,
+      conversationTitle: selectedConversation()?.displayTitle,
+      websiteName: workspaceName,
+      visitorLanguage: selectedConversation()?.visitorLanguage ?? selectedConversationDetailLanguage,
+      visitorTitleLanguage: selectedConversation()?.visitorTitleLanguage
+    )
+  }
+
   func buildSelectedConversationMessagesExport() async throws -> String {
     let transcript = try await fetchSelectedConversationTranscript()
     return try encodeConversationTranscript(transcript)
@@ -190,6 +211,10 @@ final class ConversationExportCoordinator {
     case .system:
       return ("System", .system)
     }
+  }
+
+  private var selectedConversationDetailLanguage: String? {
+    selectedConversation()?.visitorLanguage
   }
 }
 

@@ -1,5 +1,8 @@
 import SwiftUI
 import SFSafeSymbols
+#if canImport(UIKit)
+import UIKit
+#endif
 import CossistantAdmin
 
 struct SettingsView: View {
@@ -12,16 +15,16 @@ struct SettingsView: View {
       List {
         Section("Workspace") {
           if let activeProfile = model.activeProfile {
-            LabeledContent("Active Profile", value: activeProfile.name)
-            LabeledContent("API Domain", value: activeProfile.apiBaseURLString)
+            SettingsInfoRow(title: "Active Profile", value: activeProfile.name)
+            SettingsInfoRow(title: "API Domain", value: activeProfile.apiBaseURLString)
 
             if let website = model.website {
-              LabeledContent("Website", value: website.name)
-              LabeledContent("Domain", value: website.domain ?? "Unavailable")
+              SettingsInfoRow(title: "Website", value: website.name)
+              SettingsInfoRow(title: "Domain", value: website.domain ?? "Unavailable")
             }
 
             if let organization = model.organization {
-              LabeledContent("Organization", value: organization.name)
+              SettingsInfoRow(title: "Organization", value: organization.name)
             }
           } else {
             ContentUnavailableView(
@@ -35,50 +38,8 @@ struct SettingsView: View {
           Button {
             model.openNewProfileEditor()
           } label: {
-            Label("Add Profile", systemSymbol: .plus)
+            Label("Add Workspace", systemSymbol: .plus)
           }
-        }
-
-        Section("Behavior") {
-          Toggle(
-            "Mark conversation as seen when opened",
-            isOn: Binding(
-              get: { model.appSettings.autoMarkSeenOnOpen },
-              set: { value in
-                model.updateAppSettings {
-                  $0.autoMarkSeenOnOpen = value
-                }
-              }
-            )
-          )
-        }
-
-        Section("Services") {
-          VStack(alignment: .leading, spacing: 8) {
-            Text("Google Cloud Translate")
-              .font(.subheadline.weight(.semibold))
-
-            SecureField("AIza...", text: $globalServiceSettingsDraft.googleCloudTranslateAPIKey)
-              .textInputAutocapitalization(.never)
-              .autocorrectionDisabled()
-          }
-
-          VStack(alignment: .leading, spacing: 8) {
-            Text("OpenAI")
-              .font(.subheadline.weight(.semibold))
-
-            SecureField("sk-...", text: $globalServiceSettingsDraft.openAIAPIKey)
-              .textInputAutocapitalization(.never)
-              .autocorrectionDisabled()
-          }
-
-          Button("Save Service Keys") {
-            model.saveGlobalServiceSettings(globalServiceSettingsDraft)
-          }
-
-          Text("Shared across all profiles.")
-            .font(.caption)
-            .foregroundStyle(.secondary)
         }
 
         Section("Profiles") {
@@ -104,6 +65,64 @@ struct SettingsView: View {
                 }
             }
           }
+        }
+
+        Section("Services") {
+          VStack(alignment: .leading, spacing: 8) {
+            Text("Google Cloud Translate")
+              .font(.subheadline.weight(.semibold))
+
+            SecureField("AIza...", text: $globalServiceSettingsDraft.googleCloudTranslateAPIKey)
+              .textInputAutocapitalization(.never)
+              .autocorrectionDisabled()
+
+            Text("Used for inline message translations across all workspaces.")
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
+
+          VStack(alignment: .leading, spacing: 8) {
+            Text("OpenAI")
+              .font(.subheadline.weight(.semibold))
+
+            SecureField("sk-...", text: $globalServiceSettingsDraft.openAIAPIKey)
+              .textInputAutocapitalization(.never)
+              .autocorrectionDisabled()
+
+            Text("Used for reply drafting across all workspaces.")
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
+
+          Button("Save Service Keys") {
+            model.saveGlobalServiceSettings(globalServiceSettingsDraft)
+          }
+        }
+
+        Section("Advanced") {
+          Toggle(
+            "Mark conversation as seen when opened",
+            isOn: Binding(
+              get: { model.appSettings.autoMarkSeenOnOpen },
+              set: { value in
+                model.updateAppSettings {
+                  $0.autoMarkSeenOnOpen = value
+                }
+              }
+            )
+          )
+
+          Toggle(
+            "Show translations automatically",
+            isOn: Binding(
+              get: { model.appSettings.showTranslationsByDefault },
+              set: { value in
+                Task {
+                  await model.setShowMessageTranslations(value)
+                }
+              }
+            )
+          )
         }
       }
       .navigationTitle("Settings")
@@ -131,6 +150,7 @@ struct SettingsView: View {
           }
         )
       }
+      .textSelection(.enabled)
     }
   }
 }
@@ -169,5 +189,34 @@ private struct ProfileRow: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
+    .contextMenu {
+      Button("Use This Workspace") {
+        model.setActiveProfile(profile.id)
+      }
+
+      Button("Copy API Domain") {
+        copyText(profile.apiBaseURLString)
+      }
+    }
   }
+}
+
+private struct SettingsInfoRow: View {
+  let title: String
+  let value: String
+
+  var body: some View {
+    LabeledContent(title, value: value)
+      .contextMenu {
+        Button("Copy") {
+          copyText(value)
+        }
+      }
+  }
+}
+
+private func copyText(_ text: String) {
+#if canImport(UIKit)
+  UIPasteboard.general.string = text
+#endif
 }

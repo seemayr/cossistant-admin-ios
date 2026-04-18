@@ -1,5 +1,8 @@
 import SwiftUI
 import SFSafeSymbols
+#if canImport(UIKit)
+import UIKit
+#endif
 import CossistantAdmin
 
 enum ContactsNavigationStyle {
@@ -44,6 +47,9 @@ struct ContactsListView: View {
     .background(Color(uiColor: .systemGroupedBackground))
     .navigationTitle("Contacts")
     .searchable(text: $model.contactSearchText, prompt: "Search contacts")
+    .refreshable {
+      await model.refreshContacts()
+    }
     .onChange(of: model.contactSearchText) {
       Task {
         await model.refreshContacts()
@@ -82,7 +88,7 @@ struct ContactsListView: View {
       ContentUnavailableView(
         "No contacts",
         systemImage: SFSymbol.person2.rawValue,
-        description: Text("Contacts will appear here once the workspace has identified visitors.")
+        description: Text("People and visitor profiles will appear here.")
       )
       .frame(maxWidth: .infinity)
       .listRowBackground(Color.clear)
@@ -91,16 +97,54 @@ struct ContactsListView: View {
         if navigationStyle == .splitView {
           ContactRow(contact: contact)
             .tag(Optional(contact.id))
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+              if let email = contact.email, !email.isEmpty {
+                Button("Copy Email") {
+                  copyText(email)
+                }
+                .tint(.blue)
+              }
+            }
+            .contextMenu {
+              if let email = contact.email, !email.isEmpty {
+                Button("Copy Email") {
+                  copyText(email)
+                }
+              }
+
+              Button("Copy Contact ID") {
+                copyText(contact.id)
+              }
+            }
             .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
             .listRowBackground(Color.clear)
         } else {
           NavigationLink {
-            CompactContactDetailView(contactID: contact.id)
+            ContactDetailView(contactID: contact.id)
               .environment(model)
           } label: {
             ContactRow(contact: contact)
           }
           .buttonStyle(.plain)
+          .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if let email = contact.email, !email.isEmpty {
+              Button("Copy Email") {
+                copyText(email)
+              }
+              .tint(.blue)
+            }
+          }
+          .contextMenu {
+            if let email = contact.email, !email.isEmpty {
+              Button("Copy Email") {
+                copyText(email)
+              }
+            }
+
+            Button("Copy Contact ID") {
+              copyText(contact.id)
+            }
+          }
           .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
           .listRowBackground(Color.clear)
         }
@@ -118,42 +162,39 @@ private struct ContactRow: View {
         title: contact.displayName,
         subtitle: contact.email,
         imageURL: contact.image,
+        seed: contact.avatarSeed,
         diameter: 42
       )
 
       VStack(alignment: .leading, spacing: 4) {
         Text(contact.displayName)
-          .font(.headline)
+          .font(.subheadline.weight(.semibold))
           .foregroundStyle(.primary)
 
         if let email = contact.email, !email.isEmpty {
           Text(email)
             .font(.subheadline)
             .foregroundStyle(.secondary)
+            .lineLimit(1)
         }
 
-        Text("\(contact.visitorCount) visitors • \(contact.lastSeenRelativeText)")
+        Text(metaSummary)
           .font(.caption)
           .foregroundStyle(.secondary)
       }
 
       Spacer(minLength: 0)
     }
-    .padding(.vertical, 6)
+    .padding(.vertical, 8)
+  }
+
+  private var metaSummary: String {
+    "\(contact.visitorCount) visitors • seen \(contact.lastSeenRelativeText)"
   }
 }
 
-private struct CompactContactDetailView: View {
-  @Environment(AdminAppModel.self) private var model
-
-  let contactID: DashboardContact.ID
-
-  var body: some View {
-    ContactDetailView()
-      .environment(model)
-      .task(id: contactID) {
-        model.selectContact(contactID)
-        await model.loadSelectedContact()
-      }
-  }
+private func copyText(_ text: String) {
+#if canImport(UIKit)
+  UIPasteboard.general.string = text
+#endif
 }

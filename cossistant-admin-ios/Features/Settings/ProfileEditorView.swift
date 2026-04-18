@@ -21,11 +21,11 @@ struct ProfileEditorView: View {
   var body: some View {
     NavigationStack {
       Form {
-        Section("Profile") {
+        Section {
           TextField("Workspace name", text: $draft.name)
             .textInputAutocapitalization(.words)
 
-          TextField("API domain or base URL", text: $draft.apiBaseURLString)
+          TextField("https://api.cossistant.com/v1", text: $draft.apiBaseURLString)
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -33,12 +33,18 @@ struct ProfileEditorView: View {
           SecureField("Private API key", text: $draft.privateAPIKey)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-        }
+        } header: {
+          Text("Profile")
+        } footer: {
+          VStack(alignment: .leading, spacing: 6) {
+            Text("Use the full API base URL when available.")
 
-        Section("Notes") {
-          Text("Enter the full API base URL when available. The shared admin client expects a valid base URL such as `https://api.cossistant.com/v1`.")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            if let validationMessage {
+              Text(validationMessage)
+                .foregroundStyle(.orange)
+            }
+          }
+          .font(.footnote)
         }
       }
       .navigationTitle(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Profile" : draft.name)
@@ -56,13 +62,34 @@ struct ProfileEditorView: View {
             onSave(draft)
             dismiss()
           }
-          .disabled(
-            draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-              || draft.apiBaseURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-              || draft.privateAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-          )
+          .disabled(!canSave)
         }
       }
     }
+  }
+
+  private var canSave: Bool {
+    validationMessage == nil
+  }
+
+  private var validationMessage: String? {
+    if draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      return "Enter a workspace name."
+    }
+
+    let apiBaseURLString = draft.apiBaseURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+    if apiBaseURLString.isEmpty {
+      return "Enter the API base URL."
+    }
+
+    if URL(string: apiBaseURLString) == nil {
+      return "Enter a valid URL."
+    }
+
+    if draft.privateAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      return "Enter the private API key."
+    }
+
+    return nil
   }
 }

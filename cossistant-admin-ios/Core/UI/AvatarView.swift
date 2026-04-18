@@ -1,27 +1,26 @@
 import SwiftUI
-import SFSafeSymbols
+import CossistantAdmin
 
 struct AvatarView: View {
-  let title: String
-  let subtitle: String?
   let imageURL: URL?
+  let seed: String
   let diameter: CGFloat
 
   init(
     title: String,
     subtitle: String? = nil,
     imageURL: URL? = nil,
+    seed: String? = nil,
     diameter: CGFloat = 36
   ) {
-    self.title = title
-    self.subtitle = subtitle
     self.imageURL = imageURL
+    self.seed = seed ?? Self.defaultSeed(title: title, subtitle: subtitle)
     self.diameter = diameter
   }
 
   var body: some View {
     if let imageURL {
-      AsyncImage(url: imageURL) { phase in
+      AsyncImage(url: imageURL, transaction: Transaction(animation: nil)) { phase in
         switch phase {
         case .success(let image):
           image
@@ -33,40 +32,33 @@ struct AvatarView: View {
       }
       .frame(width: diameter, height: diameter)
       .clipShape(.circle)
+      .contentShape(.circle)
     } else {
       fallbackAvatar
     }
   }
 
   private var fallbackAvatar: some View {
-    Circle()
-      .fill(LinearGradient(
-        colors: [
-          Color(uiColor: .secondarySystemFill),
-          Color(uiColor: .tertiarySystemFill),
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-      ))
+    let descriptor = DashboardIdentity.avatarFallback(seed: seed)
+    let fillColor = Color(
+      hue: descriptor.hue,
+      saturation: descriptor.saturation,
+      brightness: descriptor.brightness
+    )
+
+    return Circle()
+      .fill(fillColor.gradient)
       .overlay {
-        if let initial = displayInitial {
-          Text(String(initial))
-            .font(.headline.weight(.semibold))
-            .foregroundStyle(.primary)
-        } else {
-          Image(systemSymbol: .personCropCircle)
-            .foregroundStyle(.secondary)
-        }
+        Text(descriptor.emoji)
+          .font(.system(size: max(diameter * 0.52, 15)))
       }
       .frame(width: diameter, height: diameter)
   }
 
-  private var displayInitial: Character? {
-    let source = [title, subtitle]
+  private static func defaultSeed(title: String, subtitle: String?) -> String {
+    return [title, subtitle]
       .compactMap { $0 }
       .joined(separator: " ")
       .trimmingCharacters(in: .whitespacesAndNewlines)
-
-    return source.first
   }
 }

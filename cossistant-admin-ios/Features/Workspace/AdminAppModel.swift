@@ -15,6 +15,7 @@ enum InboxScope: String, CaseIterable, Identifiable, Hashable {
   case clarification
   case resolved
   case spam
+  case archived
 
   var id: String { rawValue }
 
@@ -34,6 +35,8 @@ enum InboxScope: String, CaseIterable, Identifiable, Hashable {
       "Resolved"
     case .spam:
       "Spam"
+    case .archived:
+      "Archived"
     }
   }
 }
@@ -41,6 +44,9 @@ enum InboxScope: String, CaseIterable, Identifiable, Hashable {
 enum AppSidebarDestination: Hashable, Identifiable {
   case inbox(InboxScope)
   case contacts
+  case knowledge
+  case aiAgents
+  case faq
 
   var id: String {
     switch self {
@@ -48,6 +54,12 @@ enum AppSidebarDestination: Hashable, Identifiable {
       "inbox-\(scope.rawValue)"
     case .contacts:
       "contacts"
+    case .knowledge:
+      "knowledge"
+    case .aiAgents:
+      "aiAgents"
+    case .faq:
+      "faq"
     }
   }
 
@@ -57,6 +69,31 @@ enum AppSidebarDestination: Hashable, Identifiable {
       scope.title
     case .contacts:
       "Contacts"
+    case .knowledge:
+      "Knowledge"
+    case .aiAgents:
+      "AI Agents"
+    case .faq:
+      "FAQ"
+    }
+  }
+}
+
+enum KnowledgeAIAgentScope: String, CaseIterable, Identifiable {
+  case all
+  case shared
+  case specific
+
+  var id: String { rawValue }
+
+  var title: String {
+    switch self {
+    case .all:
+      "All"
+    case .shared:
+      "Shared"
+    case .specific:
+      "Agent"
     }
   }
 }
@@ -295,6 +332,7 @@ final class AdminAppModel {
   private var realtimeClient: CossistantRealtimeClient?
   private var typingStateByConversationID: [String: Bool] = [:]
 
+  var navigation = AppNavigationModel()
   var appSettings: DashboardAppSettings
   var globalServiceSettings: GlobalServiceSettings
   var profiles: [DashboardProfile] = []
@@ -302,9 +340,20 @@ final class AdminAppModel {
   var profileEditorDraft: ProfileEditorDraft?
   var isShowingSettings = false
 
-  var selectedSidebarItem: AppSidebarDestination?
-  var selectedConversationID: DashboardConversation.ID?
-  var selectedContactID: DashboardContact.ID?
+  var selectedSidebarItem: AppSidebarDestination? {
+    get { navigation.selectedSidebarItem }
+    set { navigation.selectedSidebarItem = newValue }
+  }
+
+  var selectedConversationID: DashboardConversation.ID? {
+    get { navigation.selectedConversationID }
+    set { navigation.selectedConversationID = newValue }
+  }
+
+  var selectedContactID: DashboardContact.ID? {
+    get { navigation.selectedContactID }
+    set { navigation.selectedContactID = newValue }
+  }
 
   var website: DashboardWebsite?
   var organization: DashboardOrganization?
@@ -322,20 +371,8 @@ final class AdminAppModel {
   var hideSeenConversations = false
   var hideEmptyConversations = true
 
-  var selectedConversationDetail: DashboardConversationDetail?
-  var selectedConversationVisitor: DashboardVisitor?
-  var selectedConversationSeenData: [DashboardConversationSeen] = []
-  var selectedConversationTimeline: [DashboardTimelineItem] = []
-  var selectedConversationTimelineCursor: String?
-  var isLoadingConversation = false
-  var isLoadingMoreTimeline = false
-  var selectedConversationLoadErrorMessage: String?
+  var conversationScreen: ConversationScreenModel?
   var showTranslations = false
-  var isTranslatingMessages = false
-  var isGeneratingReplyDraft = false
-  var translatedMessagesByID: [String: DashboardMessageTranslation] = [:]
-  var translationErrorMessage: String?
-  var replyDraftErrorMessage: String?
 
   var contacts: [DashboardContactListItem] = []
   var totalContactCount = 0
@@ -344,7 +381,46 @@ final class AdminAppModel {
   var contactSortDirection: ContactSortDirection = .descending
   var contactVisitorStatus: DashboardContactVisitorStatus = .all
   var isLoadingContacts = false
-  var selectedContact: DashboardContact?
+  var contactScreen: ContactScreenModel?
+
+  var knowledgeItems: [DashboardKnowledge] = []
+  var selectedKnowledgeID: DashboardKnowledge.ID? {
+    get { navigation.selectedKnowledgeID }
+    set { navigation.selectedKnowledgeID = newValue }
+  }
+  var knowledgeScreen: KnowledgeScreenModel?
+  var knowledgePage = 1
+  var knowledgePageSize = 20
+  var knowledgeTotalCount = 0
+  var knowledgeHasMore = false
+  var knowledgeSearchText = ""
+  var knowledgeFilterType: DashboardKnowledgeType?
+  var knowledgeFilterIncluded: DashboardKnowledgeIncludedFilter = .all
+  var knowledgeFilterScope: KnowledgeAIAgentScope = .all
+  var knowledgeFilterSpecificAIAgentID: String?
+  var knowledgeFilterLinkSourceID = ""
+  var isLoadingKnowledge = false
+  var knowledgeErrorMessage: String?
+  var knowledgeEditorDraft: DashboardKnowledgeEditorDraft?
+
+  var selectedAIAgentID: String? {
+    get { navigation.selectedAIAgentID }
+    set { navigation.selectedAIAgentID = newValue }
+  }
+  var aiAgentScreen: AIAgentScreenModel?
+  var isRefreshingAIAgentTrainingStatus = false
+  var isStartingAIAgentTraining = false
+  var aiAgentStatusMessage: String?
+  var aiAgentErrorMessage: String?
+
+  var faqDraft = FAQDraft()
+  var faqSelectedAIAgentID: String?
+  var isSavingFAQ = false
+  var isStartingFAQTraining = false
+  var faqStatusMessage: String?
+  var faqErrorMessage: String?
+  var faqLastSavedKnowledgeID: String?
+  var faqLastSavedKnowledgeTitle: String?
 
   var realtimeConnectionState: DashboardRealtimeConnectionState = .disconnected
   var typingPayloadsByConversationID: [String: DashboardRealtimeConversationTypingPayload] = [:]
@@ -360,6 +436,7 @@ final class AdminAppModel {
     self.configurationStore = configurationStore
     self.appSettings = configurationStore.loadAppSettings()
     self.globalServiceSettings = (try? configurationStore.loadGlobalSettings()) ?? .empty
+    self.showTranslations = self.appSettings.showTranslationsByDefault
     reloadStoredProfiles()
 
     if activeProfileID == nil {
@@ -382,6 +459,12 @@ final class AdminAppModel {
 
   var canUseMessageTranslations: Bool {
     globalServiceSettings.hasGoogleCloudTranslateAPIKey
+      || selectedConversation?.translationActivatedAt != nil
+      || currentConversationScreen?.timeline.contains { hasStoredTeamTranslation(for: $0) } == true
+  }
+
+  var canUseConversationDraftTranslation: Bool {
+    globalServiceSettings.hasGoogleCloudTranslateAPIKey
   }
 
   var canUseOpenAIReplyDrafts: Bool {
@@ -402,6 +485,12 @@ final class AdminAppModel {
       return scope.title
     case .contacts:
       return "Contacts"
+    case .knowledge:
+      return "Knowledge"
+    case .aiAgents:
+      return "AI Agents"
+    case .faq:
+      return "FAQ"
     case nil:
       return "cossistant Admin"
     }
@@ -412,14 +501,30 @@ final class AdminAppModel {
     return conversations.first { $0.id == selectedConversationID }
   }
 
+  func conversation(for conversationID: DashboardConversation.ID) -> DashboardConversation? {
+    conversations.first { $0.id == conversationID }
+  }
+
   var selectedConversationTypingPayload: DashboardRealtimeConversationTypingPayload? {
     guard let selectedConversationID else { return nil }
     return typingPayloadsByConversationID[selectedConversationID]
   }
 
+  func conversationTypingPayload(
+    for conversationID: DashboardConversation.ID
+  ) -> DashboardRealtimeConversationTypingPayload? {
+    typingPayloadsByConversationID[conversationID]
+  }
+
   var selectedConversationAIState: DashboardRealtimeAIProcessingState? {
     guard let selectedConversationID else { return nil }
     return aiProcessingStateByConversationID[selectedConversationID]
+  }
+
+  func conversationAIState(
+    for conversationID: DashboardConversation.ID
+  ) -> DashboardRealtimeAIProcessingState? {
+    aiProcessingStateByConversationID[conversationID]
   }
 
   var visibleConversations: [DashboardConversation] {
@@ -522,6 +627,16 @@ final class AdminAppModel {
       selectedConversationID = nil
       clearSelectedConversation()
     case .contacts:
+      selectedKnowledgeID = nil
+      selectedAIAgentID = nil
+    case .knowledge:
+      selectedContactID = nil
+      selectedAIAgentID = nil
+      showAllKnowledge()
+    case .aiAgents:
+      selectedContactID = nil
+      selectedKnowledgeID = nil
+    case .faq:
       break
     }
   }
@@ -529,11 +644,15 @@ final class AdminAppModel {
   func selectConversation(_ id: DashboardConversation.ID) {
     guard selectedConversationID != id else { return }
     clearConversationAssistantState()
+    clearSelectedConversation()
+    let screen = ensureConversationScreen(for: id)
+    screen.isLoading = true
     selectedConversationID = id
   }
 
   func selectContact(_ id: DashboardContact.ID) {
     guard selectedContactID != id else { return }
+    contactScreen = nil
     selectedContactID = id
   }
 
@@ -541,6 +660,15 @@ final class AdminAppModel {
     switch selectedSidebarItem {
     case .contacts:
       await refreshContacts()
+    case .knowledge:
+      await refreshKnowledgeIfNeeded()
+    case .aiAgents:
+      if selectedAIAgentID == nil {
+        selectedAIAgentID = website?.availableAIAgents.first?.id
+      }
+      await loadSelectedAIAgent()
+    case .faq:
+      break
     case .inbox(let scope):
       if let selectedConversation,
          !includes(selectedConversation, in: scope) {
@@ -649,7 +777,6 @@ final class AdminAppModel {
       globalServiceSettings = settings
 
       if !settings.hasGoogleCloudTranslateAPIKey {
-        showTranslations = false
         clearTranslatedMessages()
       } else if showTranslations {
         Task {
@@ -658,8 +785,8 @@ final class AdminAppModel {
       }
 
       if !settings.hasOpenAIAPIKey {
-        replyDraftErrorMessage = nil
-        isGeneratingReplyDraft = false
+        currentConversationScreen?.replyDraftErrorMessage = nil
+        currentConversationScreen?.isGeneratingReplyDraft = false
       }
     } catch {
       errorMessage = error.localizedDescription
@@ -703,6 +830,12 @@ final class AdminAppModel {
       await refreshInbox()
     case .contacts:
       await refreshContacts()
+    case .knowledge:
+      await refreshKnowledge()
+    case .aiAgents:
+      await loadSelectedAIAgent(force: true)
+    case .faq:
+      break
     case nil:
       await connectActiveProfile(force: true)
     }
@@ -722,9 +855,8 @@ final class AdminAppModel {
       try await prefetchInitialInboxPages(using: client, initialPage: page)
 
       if let selectedConversationID,
-         !conversations.contains(where: { $0.id == selectedConversationID }) {
-        self.selectedConversationID = nil
-        clearSelectedConversation()
+         !hasLoadedConversation(selectedConversationID) {
+        clearSelectedConversationSelection()
       }
     } catch {
       errorMessage = error.localizedDescription
@@ -756,73 +888,120 @@ final class AdminAppModel {
 
   func loadSelectedConversation(force: Bool = false) async {
     guard let selectedConversationID else {
+      currentConversationScreen?.isLoading = false
       clearSelectedConversation()
       return
     }
 
-    guard force || selectedConversationDetail?.id != selectedConversationID else {
+    await loadConversation(selectedConversationID, force: force)
+  }
+
+  func loadConversation(
+    _ conversationID: DashboardConversation.ID,
+    force: Bool = false
+  ) async {
+    let screen = ensureConversationScreen(for: conversationID)
+
+    guard force || screen.detail?.id != conversationID else {
       return
     }
 
-    isLoadingConversation = true
-    selectedConversationLoadErrorMessage = nil
-    defer { isLoadingConversation = false }
+    let requestedConversationID = conversationID
+    let shouldShowLoadingState =
+      screen.detail?.id != requestedConversationID || screen.timeline.isEmpty
+
+    if shouldShowLoadingState {
+      screen.isLoading = true
+    }
+    screen.loadErrorMessage = nil
+    defer {
+      self.conversationScreen(for: requestedConversationID)?.isLoading = false
+    }
 
     do {
       let client = try backendClient()
-      let detail = try await client.conversations.fetchConversation(id: selectedConversationID)
-      async let seenData = client.conversations.fetchConversationSeenData(conversationID: selectedConversationID)
-      async let timelinePage = client.conversations.fetchTimeline(conversationID: selectedConversationID, limit: 50)
-      let visitor = try? await client.visitors.fetchVisitor(id: detail.visitorId)
+      let detail = try await client.conversations.fetchConversation(id: requestedConversationID)
+      async let seenDataTask = client.conversations.fetchConversationSeenData(conversationID: requestedConversationID)
+      async let timelinePageTask = client.conversations.fetchTimeline(
+        conversationID: requestedConversationID,
+        limit: 50
+      )
+      async let visitorTask = try? await client.visitors.fetchVisitor(id: detail.visitorId)
 
-      selectedConversationDetail = detail
-      selectedConversationVisitor = visitor
-      selectedConversationSeenData = try await seenData
-      let page = try await timelinePage
-      selectedConversationTimeline = page.items.sorted {
+      let seenData = try await seenDataTask
+      let page = try await timelinePageTask
+      let visitor = await visitorTask
+
+      guard self.conversationScreen(for: requestedConversationID) != nil else { return }
+
+      let screen = ensureConversationScreen(for: requestedConversationID)
+      screen.detail = detail
+      screen.visitor = visitor
+      screen.seenData = seenData
+      screen.timeline = page.items.sorted {
         ($0.createdAtDate ?? .distantPast) < ($1.createdAtDate ?? .distantPast)
       }
-      selectedConversationTimelineCursor = page.nextCursor
+      screen.timelineCursor = page.nextCursor
+      syncConversationSeenState(
+        conversationID: requestedConversationID,
+        with: seenData,
+        fallbackCurrentActorSeenAt: nil
+      )
 
       if showTranslations {
-        await loadTranslationsForSelectedConversationIfNeeded(force: true)
+        await loadTranslationsForSelectedConversationIfNeeded(
+          force: true,
+          conversationID: requestedConversationID
+        )
       }
 
       if appSettings.autoMarkSeenOnOpen,
-         let conversation = selectedConversation,
+         let conversation = conversation(for: requestedConversationID),
+         conversation.id == requestedConversationID,
          conversation.hasUnreadActivity {
-        await markSelectedConversationRead()
+        await markConversationRead(requestedConversationID)
       }
     } catch {
-      selectedConversationLoadErrorMessage = error.localizedDescription
+      guard self.conversationScreen(for: requestedConversationID) != nil else { return }
+      conversationScreen?.loadErrorMessage = error.localizedDescription
       errorMessage = error.localizedDescription
     }
   }
 
   func loadMoreTimeline() async {
-    guard let selectedConversationID,
-          let selectedConversationTimelineCursor,
-          !isLoadingMoreTimeline else {
+    guard let selectedConversationID else { return }
+    await loadMoreTimeline(for: selectedConversationID)
+  }
+
+  func loadMoreTimeline(
+    for conversationID: DashboardConversation.ID
+  ) async {
+    guard let screen = conversationScreen(for: conversationID),
+          let selectedConversationTimelineCursor = screen.timelineCursor,
+          !screen.isLoadingMoreTimeline else {
       return
     }
 
-    isLoadingMoreTimeline = true
-    defer { isLoadingMoreTimeline = false }
+    screen.isLoadingMoreTimeline = true
+    defer { screen.isLoadingMoreTimeline = false }
 
     do {
       let client = try backendClient()
       let page = try await client.conversations.fetchTimeline(
-        conversationID: selectedConversationID,
+        conversationID: conversationID,
         limit: 50,
         cursor: selectedConversationTimelineCursor
       )
-      selectedConversationTimeline = (selectedConversationTimeline + page.items)
+
+      guard let screen = self.conversationScreen(for: conversationID) else { return }
+
+      screen.timeline = (screen.timeline + page.items)
         .uniqued(by: \.id)
         .sorted { ($0.createdAtDate ?? .distantPast) < ($1.createdAtDate ?? .distantPast) }
-      self.selectedConversationTimelineCursor = page.nextCursor
+      screen.timelineCursor = page.nextCursor
 
       if showTranslations {
-        await loadTranslationsForSelectedConversationIfNeeded()
+        await loadTranslationsForSelectedConversationIfNeeded(conversationID: conversationID)
       }
     } catch {
       errorMessage = error.localizedDescription
@@ -830,6 +1009,9 @@ final class AdminAppModel {
   }
 
   func setShowMessageTranslations(_ isEnabled: Bool) async {
+    updateAppSettings {
+      $0.showTranslationsByDefault = isEnabled
+    }
     showTranslations = isEnabled
 
     guard isEnabled else {
@@ -841,25 +1023,36 @@ final class AdminAppModel {
   }
 
   func loadTranslationsForSelectedConversationIfNeeded(
-    force: Bool = false
+    force: Bool = false,
+    conversationID: DashboardConversation.ID? = nil
   ) async {
     guard showTranslations else { return }
-    guard canUseMessageTranslations else {
-      translationErrorMessage = "Add a Google Cloud Translate API key in settings to use translations."
-      return
-    }
 
-    let messages = selectedConversationTimeline
+    let requestedConversationID = conversationID ?? selectedConversationID
+    guard let requestedConversationID else { return }
+    guard let screen = conversationScreen(for: requestedConversationID) else { return }
+
+    let messages = screen.timeline
       .filter { $0.type == .message }
       .filter { $0.deletedAt == nil }
       .filter { ($0.renderedText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) == false }
 
-    let untranslated = messages.filter { force || translatedMessagesByID[$0.id] == nil }
-    guard !untranslated.isEmpty else { return }
+    seedStoredTranslations(for: messages, in: screen, force: force)
+    screen.translationErrorMessage = nil
 
-    isTranslatingMessages = true
-    translationErrorMessage = nil
-    defer { isTranslatingMessages = false }
+    let untranslated = messages.filter { item in
+      storedTeamTranslation(for: item) == nil
+        && (force || screen.translatedMessagesByID[item.id] == nil)
+    }
+    guard !untranslated.isEmpty else { return }
+    guard globalServiceSettings.hasGoogleCloudTranslateAPIKey else {
+      screen.translationErrorMessage = "Add a Google Cloud Translate API key in settings to translate messages that do not already include a stored translation."
+      return
+    }
+
+    screen.isTranslatingMessages = true
+    screen.translationErrorMessage = nil
+    defer { screen.isTranslatingMessages = false }
 
     do {
       let client = GoogleCloudTranslateClient(
@@ -870,28 +1063,122 @@ final class AdminAppModel {
         targetLanguageCode: Self.preferredTranslationLanguageCode
       )
 
+      guard let screen = self.conversationScreen(for: requestedConversationID) else { return }
+
       for (item, translation) in zip(untranslated, translations) {
-        translatedMessagesByID[item.id] = translation
+        screen.translatedMessagesByID[item.id] = translation
       }
     } catch {
-      translationErrorMessage = error.localizedDescription
+      guard let screen = self.conversationScreen(for: requestedConversationID) else { return }
+      screen.translationErrorMessage = error.localizedDescription
     }
   }
 
-  func generateReplyDraft(from draft: String) async -> String? {
+  func generateReplyDraft(
+    from draft: String,
+    for conversationID: DashboardConversation.ID
+  ) async -> String? {
     let trimmedDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmedDraft.isEmpty else { return nil }
+    guard let screen = conversationScreen(for: conversationID) else { return nil }
 
-    isGeneratingReplyDraft = true
-    replyDraftErrorMessage = nil
-    defer { isGeneratingReplyDraft = false }
+    screen.isGeneratingReplyDraft = true
+    screen.replyDraftErrorMessage = nil
+    defer { screen.isGeneratingReplyDraft = false }
 
     do {
-      return try await makeConversationExportCoordinator().generateReplyDraft(from: trimmedDraft)
+      return try await makeConversationExportCoordinator(
+        for: conversationID
+      ).generateReplyDraft(from: trimmedDraft)
     } catch {
-      replyDraftErrorMessage = error.localizedDescription
+      screen.replyDraftErrorMessage = error.localizedDescription
       return nil
     }
+  }
+
+  func generateReplyFromFAQ(
+    using faq: DashboardKnowledge,
+    for conversationID: DashboardConversation.ID
+  ) async -> String? {
+    guard let screen = conversationScreen(for: conversationID) else { return nil }
+
+    screen.isGeneratingReplyDraft = true
+    screen.replyDraftErrorMessage = nil
+    defer { screen.isGeneratingReplyDraft = false }
+
+    do {
+      return try await makeConversationExportCoordinator(
+        for: conversationID
+      ).generateReplyFromFAQ(using: faq)
+    } catch {
+      screen.replyDraftErrorMessage = error.localizedDescription
+      return nil
+    }
+  }
+
+  func loadFAQEntriesForConversation(aiAgentID: String?) async throws -> [DashboardKnowledge] {
+    let resolvedAIAgentID = aiAgentID?.nilIfEmpty
+      ?? soleAvailableAIAgentID
+      ?? availableAIAgents.first?.id
+
+    let client = try backendClient()
+    let agentFilter = resolvedAIAgentID.map(DashboardKnowledgeAIAgentFilter.specific) ?? .all
+    var page = 1
+    var collectedItems: [DashboardKnowledge] = []
+    var hasMore = true
+
+    while hasMore {
+      let response = try await client.knowledge.listKnowledge(
+        page: page,
+        limit: 100,
+        type: .faq,
+        aiAgentFilter: agentFilter,
+        isIncluded: .included,
+        linkSourceID: nil
+      )
+
+      collectedItems.append(contentsOf: response.items)
+      hasMore = response.pagination.hasMore
+      page += 1
+    }
+
+    var uniqueItems: [DashboardKnowledge] = []
+    var seenIDs = Set<String>()
+
+    for item in collectedItems where item.type == .faq && item.faqPayload != nil {
+      if seenIDs.insert(item.id).inserted {
+        uniqueItems.append(item)
+      }
+    }
+
+    return uniqueItems
+  }
+
+  func translateConversationDraftPreview(
+    _ text: String
+  ) async throws -> DashboardMessageTranslation {
+    let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmedText.isEmpty else {
+      throw ConversationAssistantError.server(message: "Write a reply first.")
+    }
+
+    guard globalServiceSettings.hasGoogleCloudTranslateAPIKey else {
+      throw ConversationAssistantError.server(
+        message: "Add a Google Cloud Translate API key in settings to preview translations."
+      )
+    }
+
+    let client = GoogleCloudTranslateClient(
+      apiKey: globalServiceSettings.trimmedGoogleCloudTranslateAPIKey
+    )
+    guard let translation = try await client.translate(
+      texts: [trimmedText],
+      targetLanguageCode: Self.preferredTranslationLanguageCode
+    ).first else {
+      throw ConversationAssistantError.invalidResponse
+    }
+
+    return translation
   }
 
   func refreshContacts() async {
@@ -916,7 +1203,7 @@ final class AdminAppModel {
       if let selectedContactID,
          !contacts.contains(where: { $0.id == selectedContactID }) {
         self.selectedContactID = nil
-        selectedContact = nil
+        contactScreen = nil
       }
     } catch {
       errorMessage = error.localizedDescription
@@ -925,36 +1212,54 @@ final class AdminAppModel {
 
   func loadSelectedContact() async {
     guard let selectedContactID else {
-      selectedContact = nil
+      contactScreen?.isLoading = false
+      contactScreen = nil
       return
     }
 
+    await loadContact(selectedContactID)
+  }
+
+  func loadContact(_ contactID: DashboardContact.ID) async {
+    let screen = ensureContactScreen(for: contactID)
+    guard screen.contact?.id != contactID else { return }
+
+    screen.isLoading = true
+    defer { screen.isLoading = false }
+
     do {
       let client = try backendClient()
-      selectedContact = try await client.contacts.fetchContact(id: selectedContactID)
+      let contact = try await client.contacts.fetchContact(id: contactID)
+      guard let screen = self.contactScreen,
+            screen.contactID == contactID else { return }
+      screen.contact = contact
     } catch {
       errorMessage = error.localizedDescription
     }
   }
 
   func sendMessage(
+    in conversationID: DashboardConversation.ID,
     text: String,
     visibility: DashboardTimelineItemVisibility,
     attachments: [DashboardComposerAttachment]
   ) async {
-    guard let selectedConversationID else { return }
-
     let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmedText.isEmpty || !attachments.isEmpty else { return }
 
     do {
       let client = try backendClient()
       let senderUserID = website?.availableHumanAgents.first?.id
-      let parts = try await buildMessageParts(text: trimmedText, attachments: attachments, using: client)
+      let parts = try await buildMessageParts(
+        text: trimmedText,
+        attachments: attachments,
+        for: conversationID,
+        using: client
+      )
 
       _ = try await client.conversations.sendTimelineItem(
         DashboardSendTimelineItemRequest(
-          conversationId: selectedConversationID,
+          conversationId: conversationID,
           item: .message(
             trimmedText,
             visibility: visibility.rawValue,
@@ -964,9 +1269,13 @@ final class AdminAppModel {
         )
       )
 
-      await setTypingStateForSelectedConversation(isTyping: false, preview: nil)
+      await setTypingStateForConversation(
+        conversationID,
+        isTyping: false,
+        preview: nil
+      )
       await refreshInbox()
-      await loadSelectedConversation(force: true)
+      await loadConversation(conversationID, force: true)
     } catch {
       errorMessage = error.localizedDescription
     }
@@ -974,15 +1283,27 @@ final class AdminAppModel {
 
   func markSelectedConversationRead() async {
     guard let selectedConversationID else { return }
+    await markConversationRead(selectedConversationID)
+  }
+
+  func markConversationRead(
+    _ conversationID: DashboardConversation.ID
+  ) async {
+    guard let screen = conversationScreen(for: conversationID) else { return }
 
     do {
       let client = try backendClient()
       let optimisticSeenAt = ISO8601DateFormatter.internetDateTime.string(from: .now)
-      updateConversation(selectedConversationID) { $0.withLastSeenAt(optimisticSeenAt).withTeamLastSeenAt(optimisticSeenAt) }
-      let mutation = try await client.conversations.markConversationRead(conversationID: selectedConversationID)
+      updateConversation(conversationID) { $0.withLastSeenAt(optimisticSeenAt) }
+      let mutation = try await client.conversations.markConversationRead(conversationID: conversationID)
       applyConversationMutation(mutation)
-      selectedConversationSeenData = try await client.conversations.fetchConversationSeenData(
-        conversationID: selectedConversationID
+      screen.seenData = try await client.conversations.fetchConversationSeenData(
+        conversationID: conversationID
+      )
+      syncConversationSeenState(
+        conversationID: conversationID,
+        with: screen.seenData,
+        fallbackCurrentActorSeenAt: optimisticSeenAt
       )
     } catch {
       errorMessage = error.localizedDescription
@@ -991,14 +1312,26 @@ final class AdminAppModel {
 
   func markSelectedConversationUnread() async {
     guard let selectedConversationID else { return }
+    await markConversationUnread(selectedConversationID)
+  }
+
+  func markConversationUnread(
+    _ conversationID: DashboardConversation.ID
+  ) async {
+    guard let screen = conversationScreen(for: conversationID) else { return }
 
     do {
       let client = try backendClient()
-      updateConversation(selectedConversationID) { $0.withLastSeenAt(nil) }
-      let mutation = try await client.conversations.markConversationUnread(conversationID: selectedConversationID)
+      updateConversation(conversationID) { $0.withLastSeenAt(nil) }
+      let mutation = try await client.conversations.markConversationUnread(conversationID: conversationID)
       applyConversationMutation(mutation)
-      selectedConversationSeenData = try await client.conversations.fetchConversationSeenData(
-        conversationID: selectedConversationID
+      screen.seenData = try await client.conversations.fetchConversationSeenData(
+        conversationID: conversationID
+      )
+      syncConversationSeenState(
+        conversationID: conversationID,
+        with: screen.seenData,
+        fallbackCurrentActorSeenAt: nil
       )
     } catch {
       errorMessage = error.localizedDescription
@@ -1006,69 +1339,130 @@ final class AdminAppModel {
   }
 
   func resolveSelectedConversation() async {
-    await performSelectedConversationMutation { client, conversationID in
+    guard let selectedConversationID else { return }
+    await resolveConversation(selectedConversationID)
+  }
+
+  func resolveConversation(
+    _ conversationID: DashboardConversation.ID
+  ) async {
+    await performConversationMutation(conversationID: conversationID) { client, conversationID in
       try await client.resolveConversation(conversationID: conversationID)
     }
   }
 
   func reopenSelectedConversation() async {
-    await performSelectedConversationMutation { client, conversationID in
+    guard let selectedConversationID else { return }
+    await reopenConversation(selectedConversationID)
+  }
+
+  func reopenConversation(
+    _ conversationID: DashboardConversation.ID
+  ) async {
+    await performConversationMutation(conversationID: conversationID) { client, conversationID in
       try await client.reopenConversation(conversationID: conversationID)
     }
   }
 
   func archiveSelectedConversation() async {
     guard let selectedConversationID else { return }
+    await archiveConversation(selectedConversationID)
+  }
 
-    do {
-      let client = try backendClient()
-      let mutation = try await client.conversations.archiveConversation(conversationID: selectedConversationID)
-      applyConversationMutation(mutation)
-      conversations.removeAll { $0.id == selectedConversationID }
-      self.selectedConversationID = nil
-      clearSelectedConversation()
-    } catch {
-      errorMessage = error.localizedDescription
+  func archiveConversation(
+    _ conversationID: DashboardConversation.ID
+  ) async {
+    await performConversationMutation(conversationID: conversationID) { client, conversationID in
+      try await client.archiveConversation(conversationID: conversationID)
+    }
+  }
+
+  func unarchiveSelectedConversation() async {
+    guard let selectedConversationID else { return }
+    await unarchiveConversation(selectedConversationID)
+  }
+
+  func unarchiveConversation(
+    _ conversationID: DashboardConversation.ID
+  ) async {
+    await performConversationMutation(conversationID: conversationID) { client, conversationID in
+      try await client.unarchiveConversation(conversationID: conversationID)
+    }
+  }
+
+  func pauseConversationAI(
+    _ conversationID: DashboardConversation.ID,
+    durationMinutes: Int
+  ) async {
+    await performConversationMutation(conversationID: conversationID) { client, conversationID in
+      try await client.pauseConversationAI(
+        conversationID: conversationID,
+        durationMinutes: durationMinutes
+      )
+    }
+  }
+
+  func resumeConversationAI(
+    _ conversationID: DashboardConversation.ID
+  ) async {
+    await performConversationMutation(conversationID: conversationID) { client, conversationID in
+      try await client.resumeConversationAI(conversationID: conversationID)
     }
   }
 
   func toggleSpamStateForSelectedConversation() async {
-    guard let selectedConversation else { return }
+    guard let selectedConversationID else { return }
+    await toggleSpamState(for: selectedConversationID)
+  }
 
-    if selectedConversation.status == .spam {
-      await performSelectedConversationMutation { client, conversationID in
+  func toggleSpamState(
+    for conversationID: DashboardConversation.ID
+  ) async {
+    guard let conversation = conversation(for: conversationID) else { return }
+
+    if conversation.status == .spam {
+      await performConversationMutation(conversationID: conversationID) { client, conversationID in
         try await client.markConversationNotSpam(conversationID: conversationID)
       }
     } else {
-      await performSelectedConversationMutation { client, conversationID in
+      await performConversationMutation(conversationID: conversationID) { client, conversationID in
         try await client.markConversationSpam(conversationID: conversationID)
       }
     }
   }
 
   func setTypingStateForSelectedConversation(isTyping: Bool, preview: String?) async {
-    guard let selectedConversationID,
-          let visitorID = selectedConversation?.visitorId ?? selectedConversationDetail?.visitorId else {
+    guard let selectedConversationID else { return }
+    await setTypingStateForConversation(selectedConversationID, isTyping: isTyping, preview: preview)
+  }
+
+  func setTypingStateForConversation(
+    _ conversationID: DashboardConversation.ID,
+    isTyping: Bool,
+    preview: String?
+  ) async {
+    guard let visitorID = conversation(for: conversationID)?.visitorId
+            ?? conversationScreen(for: conversationID)?.detail?.visitorId else {
       return
     }
 
-    if typingStateByConversationID[selectedConversationID] == isTyping {
+    if typingStateByConversationID[conversationID] == isTyping {
       return
     }
 
-    typingStateByConversationID[selectedConversationID] = isTyping
+    typingStateByConversationID[conversationID] = isTyping
 
     do {
       let client = try backendClient()
       await realtimeClient?.send(
         .conversationTyping(
-          conversationId: selectedConversationID,
+          conversationId: conversationID,
           isTyping: isTyping,
           visitorPreview: preview
         )
       )
       _ = try await client.conversations.setConversationTyping(
-        conversationID: selectedConversationID,
+        conversationID: conversationID,
         payload: DashboardConversationTypingRequest(
           isTyping: isTyping,
           visitorPreview: preview,
@@ -1099,11 +1493,21 @@ final class AdminAppModel {
   }
 
   func copySelectedConversationMessages() {
-    copySelectedConversation(includeDeveloperLogs: false)
+    guard let selectedConversationID else { return }
+    copyConversationMessages(selectedConversationID)
   }
 
   func copySelectedConversationFullLog() {
-    copySelectedConversation(includeDeveloperLogs: true)
+    guard let selectedConversationID else { return }
+    copyConversationFullLog(selectedConversationID)
+  }
+
+  func copyConversationMessages(_ conversationID: DashboardConversation.ID) {
+    copyConversation(conversationID: conversationID, includeDeveloperLogs: false)
+  }
+
+  func copyConversationFullLog(_ conversationID: DashboardConversation.ID) {
+    copyConversation(conversationID: conversationID, includeDeveloperLogs: true)
   }
 
   private func connectRealtime(using client: CossistantAdminClient) async {
@@ -1135,7 +1539,7 @@ final class AdminAppModel {
     realtimeConnectionState = .disconnected
   }
 
-  private func backendClient() throws -> CossistantAdminClient {
+  func backendClient() throws -> CossistantAdminClient {
     guard let activeProfileID,
           let configuration = try configurationStore.loadConfiguration(profileID: activeProfileID) else {
       throw StoreConfigurationError.notConfigured
@@ -1161,14 +1565,38 @@ final class AdminAppModel {
     currentActorUserID = nil
     conversations = []
     inboxNextCursor = nil
-    selectedConversationDetail = nil
-    selectedConversationVisitor = nil
-    selectedConversationSeenData = []
-    selectedConversationTimeline = []
-    selectedConversationTimelineCursor = nil
+    conversationScreen = nil
     contacts = []
     totalContactCount = 0
-    selectedContact = nil
+    contactScreen = nil
+    knowledgeItems = []
+    selectedKnowledgeID = nil
+    knowledgeScreen = nil
+    knowledgePage = 1
+    knowledgeTotalCount = 0
+    knowledgeHasMore = false
+    knowledgeFilterType = nil
+    knowledgeFilterIncluded = .all
+    knowledgeFilterScope = .all
+    knowledgeFilterSpecificAIAgentID = nil
+    knowledgeFilterLinkSourceID = ""
+    isLoadingKnowledge = false
+    knowledgeErrorMessage = nil
+    knowledgeEditorDraft = nil
+    selectedAIAgentID = nil
+    aiAgentScreen = nil
+    isRefreshingAIAgentTrainingStatus = false
+    isStartingAIAgentTraining = false
+    aiAgentStatusMessage = nil
+    aiAgentErrorMessage = nil
+    faqDraft = FAQDraft()
+    faqSelectedAIAgentID = nil
+    isSavingFAQ = false
+    isStartingFAQTraining = false
+    faqStatusMessage = nil
+    faqErrorMessage = nil
+    faqLastSavedKnowledgeID = nil
+    faqLastSavedKnowledgeTitle = nil
     typingPayloadsByConversationID = [:]
     aiProcessingStateByConversationID = [:]
     typingStateByConversationID = [:]
@@ -1178,32 +1606,128 @@ final class AdminAppModel {
   }
 
   private func clearSelectedConversation() {
-    selectedConversationDetail = nil
-    selectedConversationVisitor = nil
-    selectedConversationSeenData = []
-    selectedConversationTimeline = []
-    selectedConversationTimelineCursor = nil
-    selectedConversationLoadErrorMessage = nil
+    conversationScreen?.reset()
+    conversationScreen = nil
     clearConversationAssistantState()
   }
 
   private func includes(_ conversation: DashboardConversation, in scope: InboxScope) -> Bool {
     switch scope {
     case .all:
-      true
+      !conversation.isArchived
     case .unseen:
-      conversation.hasUnreadActivity
+      !conversation.isArchived && conversation.hasUnreadActivity
     case .open:
-      conversation.status == .open
+      !conversation.isArchived && conversation.status == .open
     case .humanIntervention:
-      conversation.needsHumanIntervention
+      !conversation.isArchived && conversation.needsHumanIntervention
     case .clarification:
-      conversation.needsClarification
+      !conversation.isArchived && conversation.needsClarification
     case .resolved:
-      conversation.status == .resolved
+      !conversation.isArchived && conversation.status == .resolved
     case .spam:
-      conversation.status == .spam
+      !conversation.isArchived && conversation.status == .spam
+    case .archived:
+      conversation.isArchived
     }
+  }
+
+  private func hasLoadedConversation(_ conversationID: DashboardConversation.ID) -> Bool {
+    conversations.contains { $0.id == conversationID }
+  }
+
+  private func clearSelectedConversationSelection() {
+    selectedConversationID = nil
+    clearSelectedConversation()
+  }
+
+  private func ensureConversationScreen(
+    for conversationID: DashboardConversation.ID
+  ) -> ConversationScreenModel {
+    if let conversationScreen, conversationScreen.conversationID == conversationID {
+      return conversationScreen
+    }
+
+    let screen = ConversationScreenModel(conversationID: conversationID)
+    conversationScreen = screen
+    return screen
+  }
+
+  func ensureContactScreen(
+    for contactID: DashboardContact.ID
+  ) -> ContactScreenModel {
+    if let contactScreen, contactScreen.contactID == contactID {
+      return contactScreen
+    }
+
+    let screen = ContactScreenModel(contactID: contactID)
+    contactScreen = screen
+    return screen
+  }
+
+  func ensureKnowledgeScreen(
+    for knowledgeID: DashboardKnowledge.ID
+  ) -> KnowledgeScreenModel {
+    if let knowledgeScreen, knowledgeScreen.knowledgeID == knowledgeID {
+      return knowledgeScreen
+    }
+
+    let screen = KnowledgeScreenModel(knowledgeID: knowledgeID)
+    knowledgeScreen = screen
+    return screen
+  }
+
+  func ensureAIAgentScreen(
+    for aiAgentID: String
+  ) -> AIAgentScreenModel {
+    if let aiAgentScreen, aiAgentScreen.aiAgentID == aiAgentID {
+      return aiAgentScreen
+    }
+
+    let screen = AIAgentScreenModel(aiAgentID: aiAgentID)
+    aiAgentScreen = screen
+    return screen
+  }
+
+  private var currentConversationScreen: ConversationScreenModel? {
+    guard let selectedConversationID else { return conversationScreen }
+    guard let conversationScreen, conversationScreen.conversationID == selectedConversationID else {
+      return nil
+    }
+    return conversationScreen
+  }
+
+  private func conversationScreen(
+    for conversationID: DashboardConversation.ID
+  ) -> ConversationScreenModel? {
+    guard let conversationScreen, conversationScreen.conversationID == conversationID else {
+      return nil
+    }
+    return conversationScreen
+  }
+
+  private var currentContactScreen: ContactScreenModel? {
+    guard let selectedContactID else { return contactScreen }
+    guard let contactScreen, contactScreen.contactID == selectedContactID else {
+      return nil
+    }
+    return contactScreen
+  }
+
+  var currentKnowledgeScreen: KnowledgeScreenModel? {
+    guard let selectedKnowledgeID else { return knowledgeScreen }
+    guard let knowledgeScreen, knowledgeScreen.knowledgeID == selectedKnowledgeID else {
+      return nil
+    }
+    return knowledgeScreen
+  }
+
+  var currentAIAgentScreen: AIAgentScreenModel? {
+    guard let selectedAIAgentID else { return aiAgentScreen }
+    guard let aiAgentScreen, aiAgentScreen.aiAgentID == selectedAIAgentID else {
+      return nil
+    }
+    return aiAgentScreen
   }
 
   private func conversationSearchText(for conversation: DashboardConversation) -> String {
@@ -1274,16 +1798,20 @@ final class AdminAppModel {
     }
   }
 
-  private func performSelectedConversationMutation(
+  private func performConversationMutation(
+    conversationID: DashboardConversation.ID,
     _ operation: (CossistantAdminClient.ConversationsAPI, DashboardConversation.ID) async throws -> DashboardConversationMutation
   ) async {
-    guard let selectedConversationID else { return }
-
     do {
       let client = try backendClient()
-      let mutation = try await operation(client.conversations, selectedConversationID)
+      let mutation = try await operation(client.conversations, conversationID)
       applyConversationMutation(mutation)
-      await loadSelectedConversation(force: true)
+      if conversationID == mutation.id,
+         !hasLoadedConversation(conversationID) {
+        clearSelectedConversationSelection()
+        return
+      }
+      await loadConversation(conversationID, force: true)
     } catch {
       errorMessage = error.localizedDescription
     }
@@ -1306,6 +1834,12 @@ final class AdminAppModel {
       metadata: mutation.metadata,
       channel: mutation.channel,
       title: mutation.title,
+      visitorTitle: mutation.visitorTitle,
+      visitorTitleLanguage: mutation.visitorTitleLanguage,
+      visitorLanguage: mutation.visitorLanguage,
+      titleSource: mutation.titleSource,
+      translationActivatedAt: mutation.translationActivatedAt,
+      translationChargedAt: mutation.translationChargedAt,
       sentiment: mutation.sentiment,
       sentimentConfidence: mutation.sentimentConfidence,
       visitorRating: mutation.visitorRating,
@@ -1314,7 +1848,6 @@ final class AdminAppModel {
       deletedAt: mutation.deletedAt,
       lastMessageAt: mutation.lastMessageAt ?? existing.lastMessageAt,
       lastSeenAt: mutation.lastSeenAt,
-      teamLastSeenAt: existing.teamLastSeenAt,
       escalatedAt: mutation.escalatedAt,
       escalationHandledAt: mutation.escalationHandledAt,
       aiPausedUntil: mutation.aiPausedUntil,
@@ -1368,24 +1901,34 @@ final class AdminAppModel {
     conversation.hasContent && (conversation.hasUnreadActivity || conversation.status == .open)
   }
 
-  private func copySelectedConversation(includeDeveloperLogs: Bool) {
+  private func copyConversation(
+    conversationID: DashboardConversation.ID,
+    includeDeveloperLogs: Bool
+  ) {
     guard !isCopyingConversationExport else { return }
-    guard selectedConversation != nil else { return }
+    guard conversation(for: conversationID) != nil else { return }
 
     isCopyingConversationExport = true
     defer { isCopyingConversationExport = false }
 
-    let export = buildConversationExport(includeDeveloperLogs: includeDeveloperLogs)
+    let export = buildConversationExport(
+      for: conversationID,
+      includeDeveloperLogs: includeDeveloperLogs
+    )
 
 #if canImport(UIKit)
     UIPasteboard.general.string = export
 #endif
   }
 
-  private func buildConversationExport(includeDeveloperLogs: Bool) -> String {
-    guard let conversation = selectedConversation else {
+  private func buildConversationExport(
+    for conversationID: DashboardConversation.ID,
+    includeDeveloperLogs: Bool
+  ) -> String {
+    guard let conversation = conversation(for: conversationID) else {
       return ""
     }
+    guard let screen = conversationScreen(for: conversationID) else { return "" }
 
     let header = [
       "Conversation: \(conversation.displayTitle)",
@@ -1397,20 +1940,27 @@ final class AdminAppModel {
       "",
     ]
 
-    let items = selectedConversationTimeline
+    let items = screen.timeline
       .sorted { ($0.createdAtDate ?? .distantPast) < ($1.createdAtDate ?? .distantPast) }
       .filter { includeDeveloperLogs || !isDeveloperLogItem($0) }
 
-    let lines = items.map(conversationExportLine(for:))
+    let lines = items.map { item in
+      conversationExportLine(for: item, conversationID: conversationID)
+    }
     return (header + lines).joined(separator: "\n")
   }
 
-  private func conversationExportLine(for item: DashboardTimelineItem) -> String {
+  private func conversationExportLine(
+    for item: DashboardTimelineItem,
+    conversationID: DashboardConversation.ID
+  ) -> String {
     let timestamp = item.createdAtDate?.dashboardAbsoluteText ?? item.createdAt
     let sender: String
 
     if item.visitorId != nil {
-      sender = selectedConversationVisitor?.contact?.displayName ?? selectedConversation?.visitorDisplayName ?? "Visitor"
+      sender = conversationScreen(for: conversationID)?.visitor?.contact?.displayName
+        ?? conversation(for: conversationID)?.visitorDisplayName
+        ?? "Visitor"
     } else if item.userId != nil {
       sender = "Team"
     } else if item.aiAgentId != nil {
@@ -1449,7 +1999,9 @@ final class AdminAppModel {
     timelineStyle(for: item) == .developerLog
   }
 
-  private func makeConversationExportCoordinator() -> ConversationExportCoordinator {
+  private func makeConversationExportCoordinator(
+    for conversationID: DashboardConversation.ID
+  ) -> ConversationExportCoordinator {
     ConversationExportCoordinator(
       backendClient: { [weak self] in
         guard let self else {
@@ -1462,13 +2014,13 @@ final class AdminAppModel {
       openAIAPIKey: globalServiceSettings.trimmedOpenAIAPIKey,
       workspaceName: website?.name,
       selectedConversation: { [weak self] in
-        self?.selectedConversation
+        self?.conversation(for: conversationID)
       },
       selectedVisitor: { [weak self] in
-        self?.selectedConversationVisitor
+        self?.conversationScreen(for: conversationID)?.visitor
       },
-      selectedConversationID: { [weak self] in
-        self?.selectedConversationID
+      selectedConversationID: {
+        conversationID
       },
       website: { [weak self] in
         self?.website
@@ -1478,24 +2030,26 @@ final class AdminAppModel {
 
   private func clearConversationAssistantState() {
     clearTranslatedMessages()
-    replyDraftErrorMessage = nil
-    isGeneratingReplyDraft = false
+    currentConversationScreen?.replyDraftErrorMessage = nil
+    currentConversationScreen?.isGeneratingReplyDraft = false
+    currentConversationScreen?.composerDraftText = ""
+    currentConversationScreen?.composerVisibility = .public
   }
 
   private func clearTranslatedMessages() {
-    translatedMessagesByID = [:]
-    translationErrorMessage = nil
-    isTranslatingMessages = false
+    currentConversationScreen?.translatedMessagesByID = [:]
+    currentConversationScreen?.translationErrorMessage = nil
+    currentConversationScreen?.isTranslatingMessages = false
   }
 
   private func buildMessageParts(
     text: String,
     attachments: [DashboardComposerAttachment],
+    for conversationID: DashboardConversation.ID,
     using client: CossistantAdminClient
   ) async throws -> [JSONValue] {
     guard let website,
-          let organization,
-          let selectedConversationID else {
+          let organization else {
       throw StoreConfigurationError.notConfigured
     }
 
@@ -1518,7 +2072,7 @@ final class AdminAppModel {
           scope: .conversation(
             organizationId: organization.id,
             websiteId: website.id,
-            conversationId: selectedConversationID
+            conversationId: conversationID
           ),
           fileName: attachment.fileName,
           fileExtension: URL(fileURLWithPath: attachment.fileName).pathExtension.nilIfEmpty,
@@ -1587,8 +2141,8 @@ final class AdminAppModel {
         await refreshInbox()
       }
     case .visitorIdentified(let payload):
-      if payload.visitorId == selectedConversationVisitor?.id {
-        selectedConversationVisitor = payload.visitor
+      if payload.visitorId == currentConversationScreen?.visitor?.id {
+        currentConversationScreen?.visitor = payload.visitor
       }
       Task {
         await refreshInbox()
@@ -1603,17 +2157,19 @@ final class AdminAppModel {
   }
 
   private func handleConversationSeen(_ payload: DashboardRealtimeConversationSeenPayload) {
-    if payload.userId != nil {
+    if let userId = payload.userId {
+      if currentActorUserID == nil {
+        currentActorUserID = userId
+      }
+
       updateConversation(payload.conversationId) {
-        var conversation = $0.withTeamLastSeenAt(payload.lastSeenAt)
-        if payload.userId == currentActorUserID {
+        var conversation = $0
+        if userId == currentActorUserID {
           conversation = conversation.withLastSeenAt(payload.lastSeenAt)
         }
         return conversation
       }
     }
-
-    guard payload.conversationId == selectedConversationID else { return }
 
     let seenItem = DashboardConversationSeen(
       id: "\(payload.conversationId):\(payload.actorType):\(payload.actorId)",
@@ -1627,24 +2183,32 @@ final class AdminAppModel {
       deletedAt: nil
     )
 
-    if let index = selectedConversationSeenData.firstIndex(where: { $0.id == seenItem.id }) {
-      selectedConversationSeenData[index] = seenItem
+    guard let screen = conversationScreen(for: payload.conversationId) else { return }
+
+    if let index = screen.seenData.firstIndex(where: { $0.id == seenItem.id }) {
+      screen.seenData[index] = seenItem
     } else {
-      selectedConversationSeenData.insert(seenItem, at: 0)
+      screen.seenData.insert(seenItem, at: 0)
     }
+
+    syncConversationSeenState(
+      conversationID: payload.conversationId,
+      with: screen.seenData,
+      fallbackCurrentActorSeenAt: nil
+    )
   }
 
   private func applyRealtimeTimelineItem(
     _ item: DashboardTimelineItem,
     to conversationID: DashboardConversation.ID
   ) {
-    guard conversationID == selectedConversationID else { return }
+    guard let screen = conversationScreen(for: conversationID) else { return }
 
-    if let index = selectedConversationTimeline.firstIndex(where: { $0.id == item.id }) {
-      selectedConversationTimeline[index] = item
+    if let index = screen.timeline.firstIndex(where: { $0.id == item.id }) {
+      screen.timeline[index] = item
     } else {
-      selectedConversationTimeline.append(item)
-      selectedConversationTimeline.sort { ($0.createdAtDate ?? .distantPast) < ($1.createdAtDate ?? .distantPast) }
+      screen.timeline.append(item)
+      screen.timeline.sort { ($0.createdAtDate ?? .distantPast) < ($1.createdAtDate ?? .distantPast) }
     }
   }
 }
@@ -1666,6 +2230,75 @@ private extension AdminAppModel {
     }
 
     return "en"
+  }
+
+  func syncConversationSeenState(
+    conversationID: DashboardConversation.ID,
+    with seenData: [DashboardConversationSeen],
+    fallbackCurrentActorSeenAt: String?
+  ) {
+    updateConversation(conversationID) {
+      $0.withLastSeenAt(currentActorLastSeenAt(in: seenData) ?? fallbackCurrentActorSeenAt)
+    }
+  }
+
+  func currentActorLastSeenAt(in seenData: [DashboardConversationSeen]) -> String? {
+    guard let currentActorUserID else { return nil }
+
+    return seenData
+      .filter { $0.userId == currentActorUserID }
+      .max { left, right in
+        (left.lastSeenDate ?? .distantPast) < (right.lastSeenDate ?? .distantPast)
+      }?
+      .lastSeenAt
+  }
+
+  func seedStoredTranslations(
+    for messages: [DashboardTimelineItem],
+    in screen: ConversationScreenModel,
+    force: Bool
+  ) {
+    for item in messages {
+      guard let translation = storedTeamTranslation(for: item) else { continue }
+      if force || screen.translatedMessagesByID[item.id] == nil {
+        screen.translatedMessagesByID[item.id] = translation
+      }
+    }
+  }
+
+  func hasStoredTeamTranslation(for item: DashboardTimelineItem) -> Bool {
+    storedTeamTranslation(for: item) != nil
+  }
+
+  func storedTeamTranslation(
+    for item: DashboardTimelineItem
+  ) -> DashboardMessageTranslation? {
+    let teamTranslations = item.translationParts
+      .filter { $0.audience == "team" }
+      .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    guard !teamTranslations.isEmpty else { return nil }
+
+    let preferredLanguage = Self.preferredTranslationLanguageCode
+    let resolved = teamTranslations.last {
+      normalizedLanguageTag($0.targetLanguage) == normalizedLanguageTag(preferredLanguage)
+    } ?? teamTranslations.last!
+
+    return DashboardMessageTranslation(
+      text: resolved.text,
+      detectedSourceLanguage: resolved.sourceLanguage
+    )
+  }
+
+  func normalizedLanguageTag(_ value: String?) -> String? {
+    guard let value else { return nil }
+    return value
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+      .lowercased()
+      .replacingOccurrences(of: "_", with: "-")
+      .split(separator: "-")
+      .first
+      .map(String.init)
   }
 }
 
