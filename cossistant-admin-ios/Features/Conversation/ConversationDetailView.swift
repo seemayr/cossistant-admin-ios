@@ -2083,9 +2083,9 @@ private struct ConversationMetadataSheet: View {
         if let visitor = screen.visitor {
           Section("Visitor") {
             CopyableValueRow(title: "Visitor ID", value: visitor.id)
-            CopyableValueRow(title: "Device", value: visitor.device ?? "Unavailable")
-            CopyableValueRow(title: "OS", value: visitor.os ?? "Unavailable")
-            CopyableValueRow(title: "Browser", value: visitor.browser ?? "Unavailable")
+            CopyableValueRow(title: "Device", value: visitorDeviceText(visitor))
+            CopyableValueRow(title: "OS", value: visitorOSText(visitor))
+            CopyableValueRow(title: "Browser", value: visitorBrowserText(visitor))
             CopyableValueRow(
               title: "Location",
               value: [visitor.city, visitor.region, visitor.country].compactMap { $0 }.joined(separator: ", ").nilIfEmpty ?? "Unavailable"
@@ -2155,6 +2155,27 @@ private struct ConversationMetadataSheet: View {
   private func absoluteDateText(from value: String) -> String? {
     guard let date = DashboardTimestampParser.date(from: value) else { return nil }
     return date.dashboardAbsoluteText
+  }
+
+  private func visitorDeviceText(_ visitor: DashboardVisitor) -> String {
+    [visitor.device, visitor.deviceType]
+      .compactMap { $0?.nilIfEmpty }
+      .joined(separator: " • ")
+      .nilIfEmpty ?? "Unavailable"
+  }
+
+  private func visitorOSText(_ visitor: DashboardVisitor) -> String {
+    [visitor.os, visitor.osVersion]
+      .compactMap { $0?.nilIfEmpty }
+      .joined(separator: " ")
+      .nilIfEmpty ?? "Unavailable"
+  }
+
+  private func visitorBrowserText(_ visitor: DashboardVisitor) -> String {
+    [visitor.browser, visitor.browserVersion]
+      .compactMap { $0?.nilIfEmpty }
+      .joined(separator: " ")
+      .nilIfEmpty ?? "Unavailable"
   }
 }
 
